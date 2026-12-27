@@ -24,9 +24,50 @@ let searching = false;
 let wasSearchingBeforeDisconnect = false;
 
 const REMOTE_VOLUME_BOOST = 1.5;
+const MIC_VOLUME_BOOST = 1.5;
 let audioCtx = null;
 let remoteGain = null;
+let micGain = null;
+let micDest = null;
+let micSource = null;
 let audioStreamAttached = null;
+let boostedAudioTrack = null;
+
+function applyMicBoost() {
+  try {
+    const audioTrack = localStream && localStream.getAudioTracks()[0];
+    if (!audioTrack) return;
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    if (!micGain) {
+      micGain = audioCtx.createGain();
+      micGain.gain.value = MIC_VOLUME_BOOST;
+      micDest = audioCtx.createMediaStreamDestination();
+      micGain.connect(micDest);
+    }
+    if (micSource) { try { micSource.disconnect(); } catch (e) {} }
+    micSource = audioCtx.createMediaStreamSource(new MediaStream([audioTrack]));
+    micSource.connect(micGain);
+    const processedTrack = micDest.stream.getAudioTracks()[0];
+    if (boostedAudioTrack) {
+      const old = boostedAudioTrack;
+      boostedAudioTrack = processedTrack;
+      if (peerConnection) {
+        const sender = peerConnection.getSenders().find(s => s.track === old);
+        if (sender) sender.replaceTrack(processedTrack);
+      }
+      old.stop();
+    } else {
+      boostedAudioTrack = processedTrack;
+      if (peerConnection) {
+        const sender = peerConnection.getSenders().find(s => s.track && s.track.kind === 'audio');
+        if (sender) sender.replaceTrack(processedTrack);
+      }
+    }
+  } catch (e) {}
+}
 
 function setupRemoteAudio(stream) {
   try {
@@ -251,6 +292,7 @@ async function startSelectedDevices() {
     } else {
       startBtn.disabled = false;
     }
+    applyMicBoost();
   } catch (err) {
     blockUser("Cannot open camera/mic.");
   }
@@ -440,7 +482,9 @@ socket.on('match-found', async ({ roomId, initiator, partnerGender, partnerCount
   if (videoTrack) remoteVideo.srcObject = new MediaStream([videoTrack]);
 
   peerConnection = new RTCPeerConnection(iceServers);
-  localStream.getTracks().forEach(t => peerConnection.addTrack(t, localStream));
+  localStream.getTracks().forEach(t => {
+    peerConnection.addTrack(t.kind === 'audio' && boostedAudioTrack ? boostedAudioTrack : t, localStream);
+  });
 
   matchTimeout = setTimeout(() => {
     triggerAutoSkip("Connection timed out. Auto-skipping...");
