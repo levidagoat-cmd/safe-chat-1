@@ -87,13 +87,20 @@ io.on('connection', (socket) => {
     socket.to(data.roomId).emit('signal', data);
   });
 
-  socket.on('disconnect', () => {
+   socket.on('disconnecting', () => {
     waitingQueue = waitingQueue.filter(user => user.id !== socket.id);
     socket.rooms.forEach((room) => {
       if (room !== socket.id) {
         socket.to(room).emit('partner-left');
       }
     });
+  });
+
+  socket.on('disconnect', () => {
+    waitingQueue = waitingQueue.filter(user => user.id !== socket.id);
+    broadcastOnlineCount();
+  });
+
     broadcastOnlineCount();
   });
 });
