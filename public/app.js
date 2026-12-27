@@ -24,8 +24,8 @@ const iceServers = {
     },
     {
       urls: "turn:a.relay.metered.ca:443?transport=tcp",
-      username: "PASTE_YOUR_METERED_USERNAME_HERE",
-      credential: "PASTE_YOUR_METERED_PASSWORD_HERE"
+      username: "3ab4e79c6aa4cb10eaa74f35",
+      credential: "g8ogoxjoa2RRlMoj"
     }
   ]
 };
