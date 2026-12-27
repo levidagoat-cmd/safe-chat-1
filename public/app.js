@@ -303,3 +303,20 @@ socket.on('match-found', async ({ roomId, initiator, partnerGender, partnerCount
   if (initiator) {
     const offer = await peerConnection.createOffer();
     await peerConnection.setLocalDescription(offer);
+socket.emit('signal', { roomId, offer });
+}
+});
+socket.on('signal', async (data) => {
+if (!peerConnection) return;
+if (data.offer) {
+await peerConnection.setRemoteDescription(new RTCSessionDescription(data.offer));
+const answer = await peerConnection.createAnswer();
+await peerConnection.setLocalDescription(answer);
+socket.emit('signal', { roomId: data.roomId, answer });
+} else if (data.answer) {
+await peerConnection.setRemoteDescription(new RTCSessionDescription(data.answer));
+} else if (data.candidate) {
+await peerConnection.addIceCandidate(new RTCIceCandidate(data.candidate));
+}
+});
+loadDevicesAndStart();
