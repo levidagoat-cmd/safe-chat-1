@@ -17,13 +17,17 @@ const sendMsgBtn = document.getElementById('sendMsgBtn');
 let localStream;
 let peerConnection;
 let heartbeatInterval;
+let heartbeatFailures = 0;
 let currentRoomId = null;
 let matchTimeout = null;
+let searching = false;
+let wasSearchingBeforeDisconnect = false;
 
 const isMobileDevice = /Android|iPhone|iPad|iPod|Opera Mini|IEMobile|WPDesktop/i.test(navigator.userAgent);
 
+const BASE_STUN = { urls: 'stun:stun.l.google.com:19302' };
 let iceServers = {
-  iceServers: [{ urls: 'stun:https://google.com' }]
+  iceServers: [BASE_STUN, { urls: 'stun:stun1.l.google.com:19302' }]
 };
 
 
@@ -31,17 +35,42 @@ async function fetchTurnCredentials() {
   try {
     const res = await fetch('/api/turn-credentials');
     const servers = await res.json();
-    if (Array.isArray(servers) && servers.length > 0) {
-      iceServers = { iceServers: servers };
+    if (Array.isArray(servers)) {
+      const valid = servers.filter(s => s && s.urls && /^(stun|turn|turns):/.test(s.urls));
+      iceServers = { iceServers: [...iceServers.iceServers, ...valid] };
     }
   } catch (e) {
-    console.warn('Using fallback STUN server.');
+    console.warn('Using fallback STUN servers.');
   }
 }
 fetchTurnCredentials();
 
 socket.on('online-count', (count) => {
   if (onlineCountSpan) onlineCountSpan.innerText = count;
+});
+
+socket.on('queue-status', ({ ahead }) => {
+  if (searching) {
+    statusDiv.innerText = ahead > 0 ? `Searching... (${ahead} ahead)` : "Searching...";
+  }
+});
+
+socket.on('disconnect', () => {
+  wasSearchingBeforeDisconnect = searching;
+  searching = false;
+  cleanupCall();
+  statusDiv.style.color = "#fbbf24";
+  statusDiv.innerText = "Connection lost. Reconnecting...";
+});
+
+socket.on('connect', () => {
+  if (wasSearchingBeforeDisconnect) {
+    wasSearchingBeforeDisconnect = false;
+    searching = true;
+    statusDiv.style.color = "#4ade80";
+    statusDiv.innerText = "Searching...";
+    socket.emit('find-match', getPreferences());
+  }
 });
 
 async function loadDevicesAndStart() {
@@ -164,6 +193,34 @@ async function startSelectedDevices() {
 cameraSelect.addEventListener('change', startSelectedDevices);
 micSelect.addEventListener('change', startSelectedDevices);
 
+async function refreshDeviceLists() {
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const videoDevices = devices.filter(d => d.kind === 'videoinput');
+    const audioDevices = devices.filter(d => d.kind === 'audioinput');
+    const prevCam = cameraSelect.value;
+    const prevMic = micSelect.value;
+
+    cameraSelect.innerHTML = '';
+    micSelect.innerHTML = '';
+    videoDevices.forEach((cam, i) => {
+      const opt = document.createElement('option');
+      opt.value = cam.deviceId;
+      opt.text = cam.label || `Camera ${i + 1}`;
+      cameraSelect.appendChild(opt);
+    });
+    audioDevices.forEach((mic, i) => {
+      const opt = document.createElement('option');
+      opt.value = mic.deviceId;
+      opt.text = mic.label || `Microphone ${i + 1}`;
+      micSelect.appendChild(opt);
+    });
+    if ([...cameraSelect.options].some(o => o.value === prevCam)) cameraSelect.value = prevCam;
+    if ([...micSelect.options].some(o => o.value === prevMic)) micSelect.value = prevMic;
+  } catch (e) {}
+}
+navigator.mediaDevices.addEventListener('devicechange', refreshDeviceLists);
+
 async function checkSafeChatPlugin() {
   try {
     const res = await fetch('http://localhost:4455/verify', { signal: AbortSignal.timeout(1200) });
@@ -176,8 +233,14 @@ async function checkSafeChatPlugin() {
 
 function startContinuousHeartbeat() {
   if (heartbeatInterval) clearInterval(heartbeatInterval);
+  heartbeatFailures = 0;
   heartbeatInterval = setInterval(async () => {
-    if (!(await checkSafeChatPlugin())) {
+    if (await checkSafeChatPlugin()) {
+      heartbeatFailures = 0;
+      return;
+    }
+    heartbeatFailures++;
+    if (heartbeatFailures >= 3) {
       cleanupCall();
       blockUser("Call disconnected: OffCam OBS Plugin closed or unauthorized output detected.");
     }
@@ -226,6 +289,7 @@ function cleanupCall() {
 
 function triggerAutoSkip(reasonText) {
   cleanupCall();
+  searching = true;
   socket.emit('leave-chat');
   statusDiv.style.color = "#fbbf24";
   statusDiv.innerText = reasonText;
@@ -247,6 +311,7 @@ function appendMessage(txt, cls) {
 }
 
 startBtn.onclick = () => {
+  searching = true;
   statusDiv.style.color = "#4ade80";
   statusDiv.innerText = "Searching...";
   startBtn.disabled = true;
@@ -258,6 +323,7 @@ startBtn.onclick = () => {
 
 nextBtn.onclick = () => {
   cleanupCall();
+  searching = true;
   socket.emit('leave-chat');
   statusDiv.style.color = "#4ade80";
   statusDiv.innerText = "Skipping...";
@@ -266,6 +332,7 @@ nextBtn.onclick = () => {
 };
 
 stopBtn.onclick = () => {
+  searching = false;
   cleanupCall();
   socket.emit('leave-chat');
   statusDiv.style.color = "#fbbf24";
@@ -294,11 +361,15 @@ socket.on('partner-left', () => {
 
 socket.on('match-found', async ({ roomId, initiator, partnerGender, partnerCountry }) => {
   currentRoomId = roomId;
+  searching = false;
   statusDiv.style.color = "#fbbf24";
   statusDiv.innerText = `Connecting (${partnerGender.toUpperCase()} • ${partnerCountry})...`;
   resetMessages(`Connecting with ${partnerGender.toUpperCase()} from ${partnerCountry}...`);
   chatInput.disabled = false;
   sendMsgBtn.disabled = false;
+
+  const videoTrack = localStream.getVideoTracks()[0];
+  if (videoTrack) remoteVideo.srcObject = new MediaStream([videoTrack]);
 
   peerConnection = new RTCPeerConnection(iceServers);
   localStream.getTracks().forEach(t => peerConnection.addTrack(t, localStream));
