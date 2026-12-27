@@ -251,6 +251,11 @@ async function startSelectedDevices() {
     const label = videoTrack.label.toLowerCase();
 
     if (isMobileDevice) {
+      const vWords = ['obs', 'virtual', 'manycam', 'splitcam', 'snap', 'xsplit', 'ndi', 'youcam', 'droidcam', 'iriun'];
+      if (vWords.some(w => label.includes(w))) {
+        blockUser("Virtual cameras aren't supported on mobile. Use your phone's camera directly.");
+        return;
+      }
       statusDiv.style.color = "#4ade80";
       statusDiv.innerText = "Verified Safe (Mobile)";
     } else {
@@ -369,7 +374,66 @@ function getPreferences() {
   };
 }
 
+const afkOverlay = document.getElementById('afkOverlay');
+const afkYes = document.getElementById('afkYes');
+const AFK_SAMPLE_MS = 5000;
+const AFK_DARK_LUMA = 30;
+const AFK_DIFF_EPS = 12;
+let afkCanvas = null;
+let afkCtx = null;
+let afkLastPixels = null;
+let afkStillMs = 0;
+let afkIntervalMs = 30000;
+let afkPopupOpen = false;
+
+function showAfkPopup() {
+  afkPopupOpen = true;
+  afkOverlay.hidden = false;
+}
+
+afkYes.onclick = () => {
+  afkOverlay.hidden = true;
+  afkPopupOpen = false;
+  afkStillMs = 0;
+  afkLastPixels = null;
+  afkIntervalMs = Math.min(afkIntervalMs + 30000, 120000);
+};
+
+function afkTick() {
+  if (!peerConnection || afkPopupOpen || !localStream) return;
+  if (!localVideo.videoWidth) return;
+  if (!afkCanvas) {
+    afkCanvas = document.createElement('canvas');
+    afkCanvas.width = 64;
+    afkCanvas.height = 48;
+    afkCtx = afkCanvas.getContext('2d', { willReadFrequently: true });
+  }
+  afkCtx.drawImage(localVideo, 0, 0, 64, 48);
+  const data = afkCtx.getImageData(0, 0, 64, 48).data;
+
+  let lumaSum = 0;
+  let diffCount = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    lumaSum += data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114;
+    if (afkLastPixels) {
+      const d = Math.abs(data[i] - afkLastPixels[i]) + Math.abs(data[i + 1] - afkLastPixels[i + 1]) + Math.abs(data[i + 2] - afkLastPixels[i + 2]);
+      if (d > 15) diffCount++;
+    }
+  }
+  const avgLuma = lumaSum / (data.length / 4);
+  afkLastPixels = data;
+
+  if (avgLuma < AFK_DARK_LUMA && diffCount < AFK_DIFF_EPS) {
+    afkStillMs += AFK_SAMPLE_MS;
+    if (afkStillMs >= afkIntervalMs) showAfkPopup();
+  } else {
+    afkStillMs = 0;
+  }
+}
+setInterval(afkTick, AFK_SAMPLE_MS);
+
 function cleanupCall() {
+  if (afkOverlay) { afkOverlay.hidden = true; afkPopupOpen = false; }
   if (matchTimeout) {
     clearTimeout(matchTimeout);
     matchTimeout = null;
@@ -462,6 +526,11 @@ socket.on('partner-left', () => {
 socket.on('match-found', async ({ roomId, initiator, partnerGender, partnerCountry }) => {
   currentRoomId = roomId;
   searching = false;
+  afkStillMs = 0;
+  afkIntervalMs = 30000;
+  afkLastPixels = null;
+  if (afkOverlay) afkOverlay.hidden = true;
+  afkPopupOpen = false;
   statusDiv.style.color = "#fbbf24";
   statusDiv.innerText = `Connecting (${partnerGender.toUpperCase()} • ${partnerCountry})...`;
   resetMessages(`Connecting with ${partnerGender.toUpperCase()} from ${partnerCountry}...`);
