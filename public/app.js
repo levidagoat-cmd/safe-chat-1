@@ -12,23 +12,31 @@ let localStream;
 let peerConnection;
 let heartbeatInterval;
 
-const isMobileDevice = /Android|iPhone|iPad|iPod|Opera Mini|IEMobile|WPDesktop/i.test(navigator.userAgent);
-const iceServers = {
-  iceServers: [
-    { urls: 'stun:https://google.com' },
-    { urls: 'stun:https://google.com' },
-    {
-      urls: "turn:a.relay.metered.ca:80",
-      username: "3ab4e79c6aa4cb10eaa74f35",
-      credential: "g8ogoxjoa2RRlMoj"
-    },
-    {
-      urls: "turn:a.relay.metered.ca:443?transport=tcp",
-      username: "3ab4e79c6aa4cb10eaa74f35",
-      credential: "g8ogoxjoa2RRlMoj"
-    }
-  ]
-};
+const iceServers = [
+  {
+    urls: "stun:stun.relay.metered.ca:80",
+  },
+  {
+    urls: "turn:global.relay.metered.ca:80",
+    username: "3ab4e79c6aa4cb10eaa74f35",
+    credential: "<PASSWORD>",
+  },
+  {
+    urls: "turn:global.relay.metered.ca:80?transport=tcp",
+    username: "3ab4e79c6aa4cb10eaa74f35",
+    credential: "<PASSWORD>",
+  },
+  {
+    urls: "turn:global.relay.metered.ca:443",
+    username: "3ab4e79c6aa4cb10eaa74f35",
+    credential: "<PASSWORD>",
+  },
+  {
+    urls: "turns:global.relay.metered.ca:443?transport=tcp",
+    username: "3ab4e79c6aa4cb10eaa74f35",
+    credential: "<PASSWORD>",
+  },
+];
 
 async function loadDevicesAndStart() {
   try {
