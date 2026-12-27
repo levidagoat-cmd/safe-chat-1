@@ -51,20 +51,10 @@ function applyMicBoost() {
     micSource = audioCtx.createMediaStreamSource(new MediaStream([audioTrack]));
     micSource.connect(micGain);
     const processedTrack = micDest.stream.getAudioTracks()[0];
-    if (boostedAudioTrack) {
-      const old = boostedAudioTrack;
-      boostedAudioTrack = processedTrack;
-      if (peerConnection) {
-        const sender = peerConnection.getSenders().find(s => s.track === old);
-        if (sender) sender.replaceTrack(processedTrack);
-      }
-      old.stop();
-    } else {
-      boostedAudioTrack = processedTrack;
-      if (peerConnection) {
-        const sender = peerConnection.getSenders().find(s => s.track && s.track.kind === 'audio');
-        if (sender) sender.replaceTrack(processedTrack);
-      }
+    boostedAudioTrack = processedTrack;
+    if (peerConnection) {
+      const sender = peerConnection.getSenders().find(s => s.track && s.track.kind === 'audio');
+      if (sender && sender.track !== processedTrack) sender.replaceTrack(processedTrack);
     }
   } catch (e) {}
 }
