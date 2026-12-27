@@ -42,7 +42,8 @@ function broadcastOnlineCount() {
 io.on('connection', (socket) => {
   broadcastOnlineCount();
 
-  socket.on('find-match', (prefs = {}) => {
+  socket.on('find-match', (prefs) => {
+    if (!prefs || typeof prefs !== 'object') prefs = {};
     waitingQueue = waitingQueue.filter(user => user.id !== socket.id);
 
     const currentUser = {
@@ -93,7 +94,8 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('chat-message', ({ roomId, text }) => {
+  socket.on('chat-message', (data) => {
+    const { roomId, text } = data || {};
     if (typeof roomId === 'string' && socket.rooms.has(roomId) &&
         typeof text === 'string' && text.trim().length > 0 && text.length <= 300) {
       socket.to(roomId).emit('chat-message', text.trim());
