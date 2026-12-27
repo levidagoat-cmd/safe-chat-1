@@ -10,7 +10,13 @@ app.use(express.static('public'));
 
 let waitingQueue = [];
 
+function broadcastOnlineCount() {
+  io.emit('online-count', io.engine.clientsCount);
+}
+
 io.on('connection', (socket) => {
+  broadcastOnlineCount();
+
   socket.on('find-match', (prefs = {}) => {
     waitingQueue = waitingQueue.filter(user => user.id !== socket.id);
 
@@ -22,7 +28,6 @@ io.on('connection', (socket) => {
       joinedAt: Date.now()
     };
 
-    // Match country preferences only (any gender matches with any gender)
     let matchIndex = waitingQueue.findIndex(partner => {
       const countryMatch =
         (currentUser.prefCountry === 'ANY' || currentUser.prefCountry === partner.myCountry) &&
@@ -31,7 +36,6 @@ io.on('connection', (socket) => {
       return countryMatch;
     });
 
-    // Fallback after 6 seconds so users don't wait forever when queue is small
     if (matchIndex === -1 && waitingQueue.length > 0 && (Date.now() - waitingQueue[0].joinedAt > 6000)) {
       matchIndex = 0;
     }
@@ -63,6 +67,12 @@ io.on('connection', (socket) => {
     }
   });
 
+  socket.on('chat-message', ({ roomId, text }) => {
+    if (typeof text === 'string' && text.trim().length > 0 && text.length <= 300) {
+      socket.to(roomId).emit('chat-message', text.trim());
+    }
+  });
+
   socket.on('leave-chat', () => {
     waitingQueue = waitingQueue.filter(user => user.id !== socket.id);
     socket.rooms.forEach((room) => {
@@ -84,6 +94,7 @@ io.on('connection', (socket) => {
         socket.to(room).emit('partner-left');
       }
     });
+    broadcastOnlineCount();
   });
 });
 
