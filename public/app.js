@@ -18,6 +18,8 @@ let localStream;
 let peerConnection;
 let heartbeatInterval;
 let currentRoomId = null;
+let matchTimeout = null;
+
 
 const isMobileDevice = /Android|iPhone|iPad|iPod|Opera Mini|IEMobile|WPDesktop/i.test(navigator.userAgent);
 const iceServers = {
