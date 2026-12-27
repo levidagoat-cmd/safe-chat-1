@@ -23,8 +23,9 @@ let matchTimeout = null;
 const isMobileDevice = /Android|iPhone|iPad|iPod|Opera Mini|IEMobile|WPDesktop/i.test(navigator.userAgent);
 
 let iceServers = {
-  iceServers: [{ urls: 'stun:' + 'https://google.com' }]
+  iceServers: [{ urls: 'stun:https://google.com' }]
 };
+
 
 async function fetchTurnCredentials() {
   try {
