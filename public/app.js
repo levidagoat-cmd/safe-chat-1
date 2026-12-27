@@ -177,12 +177,19 @@ function startContinuousHeartbeat() {
 function blockUser(msg) {
   if (heartbeatInterval) clearInterval(heartbeatInterval);
   statusDiv.style.color = "#f87171";
-  statusDiv.innerText = msg;
+  statusDiv.innerText = msg + " (Tap here to retry)";
+  statusDiv.style.cursor = "pointer";
+  statusDiv.onclick = () => {
+    statusDiv.onclick = null;
+    statusDiv.style.cursor = "default";
+    loadDevicesAndStart();
+  };
   if (localStream) localStream.getTracks().forEach(t => t.stop());
   startBtn.disabled = true;
   nextBtn.disabled = true;
   stopBtn.disabled = true;
 }
+
 
 function getPreferences() {
   return {
