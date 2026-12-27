@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SafeChat - Verified Non-Streamer Video Chat</title>
+  <style>
+    body { font-family: sans-serif; background: #121212; color: white; text-align: center; margin: 0; padding: 15px; }
+    .toolbar { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; margin: 15px auto; background: #1e1e1e; padding: 12px 15px; border-radius: 10px; border: 1px solid #333; max-width: 900px; }
+    .toolbar label { display: flex; flex-direction: column; text-align: left; font-size: 13px; color: #9ca3af; gap: 5px; }
+    select { padding: 8px 10px; border-radius: 6px; border: 1px solid #444; background: #262626; color: white; font-size: 14px; min-width: 140px; }
+    .videos { display: flex; justify-content: center; gap: 15px; margin-top: 15px; flex-wrap: wrap; }
+    video { width: 45%; min-width: 280px; max-width: 500px; background: #000; border-radius: 12px; border: 2px solid #333; aspect-ratio: 4/3; object-fit: cover; }
+    #status { margin: 12px; font-weight: bold; color: #4ade80; font-size: 16px; }
+    button { padding: 12px 20px; font-size: 15px; cursor: pointer; border-radius: 8px; border: none; background: #2563eb; color: white; margin: 4px; font-weight: bold; }
+    button:disabled { background: #555; cursor: not-allowed; }
+    #stopBtn { background: #dc2626; }
+    #stopBtn:disabled { background: #555; }
+  </style>
+</head>
+<body>
+  <h1>SafeChat (No Streamers / No Recording)</h1>
+  <div id="status">Checking camera safety...</div>
+
+  <div class="toolbar">
+    <label>Camera Input:
+      <select id="cameraSelect"></select>
+    </label>
+    <label>Microphone Input:
+      <select id="micSelect"></select>
+    </label>
+    <label>I am:
+      <select id="myGender">
+        <option value="male">Male</option>
+        <option value="female">Female</option>
+        <option value="other">Other</option>
+      </select>
+    </label>
+    <label>My Country:
+      <select id="myCountry">
+        <option value="ZA">South Africa</option>
+        <option value="US">United States</option>
+        <option value="UK">United Kingdom</option>
+        <option value="CA">Canada</option>
+        <option value="AU">Australia</option>
+        <option value="GLOBAL">Other / Global</option>
+      </select>
+    </label>
+    <label>Connect to Country:
+      <select id="prefCountry">
+        <option value="ANY">All Countries</option>
+        <option value="ZA">South Africa</option>
+        <option value="US">United States</option>
+        <option value="UK">United Kingdom</option>
+        <option value="CA">Canada</option>
+        <option value="AU">Australia</option>
+      </select>
+    </label>
+  </div>
+  
+  <div class="videos">
+    <video id="localVideo" autoplay muted playsinline></video>
+    <video id="remoteVideo" autoplay playsinline></video>
+  </div>
+
+  <br>
+  <button id="startBtn" disabled>Start Safe Chat</button>
+  <button id="nextBtn" disabled>Next Person</button>
+  <button id="stopBtn" disabled>Stop Chat</button>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
