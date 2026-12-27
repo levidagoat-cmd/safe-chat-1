@@ -20,31 +20,16 @@ let heartbeatInterval;
 let currentRoomId = null;
 
 const isMobileDevice = /Android|iPhone|iPad|iPod|Opera Mini|IEMobile|WPDesktop/i.test(navigator.userAgent);
-const iceServers = [
-  {
-    urls: "stun:stun.relay.metered.ca:80",
-  },
-  {
-    urls: "turn:standard.relay.metered.ca:80",
-    username: "5ffc7c7f20cc1b91faf8227b",
-    credential: "Wp92kTZS36tt7A1Y",
-  },
-  {
-    urls: "turn:standard.relay.metered.ca:80?transport=tcp",
-    username: "5ffc7c7f20cc1b91faf8227b",
-    credential: "Wp92kTZS36tt7A1Y",
-  },
-  {
-    urls: "turn:standard.relay.metered.ca:443",
-    username: "5ffc7c7f20cc1b91faf8227b",
-    credential: "Wp92kTZS36tt7A1Y",
-  },
-  {
-    urls: "turns:standard.relay.metered.ca:443?transport=tcp",
-    username: "5ffc7c7f20cc1b91faf8227b",
-    credential: "Wp92kTZS36tt7A1Y",
-  },
-];
+const iceServers = {
+  iceServers: [
+    { urls: "stun:stun.relay.metered.ca:80" },
+    { urls: "turn:global.relay.metered.ca:80", username: "3ab4e79c6aa4cb10eaa74f35", credential: "Wp92kTZS36tt7A1Y" },
+    { urls: "turn:global.relay.metered.ca:80?transport=tcp", username: "3ab4e79c6aa4cb10eaa74f35", credential: "Wp92kTZS36tt7A1Y" },
+    { urls: "turn:global.relay.metered.ca:443", username: "3ab4e79c6aa4cb10eaa74f35", credential: "PASTE_PASSWORD" },
+    { urls: "turns:global.relay.metered.ca:443?transport=tcp", username: "3ab4e79c6aa4cb10eaa74f35", credential: "Wp92kTZS36tt7A1Y" }
+  ]
+};
+
 socket.on('online-count', (count) => {
   if (onlineCountSpan) onlineCountSpan.innerText = count;
 });
@@ -52,9 +37,7 @@ socket.on('online-count', (count) => {
 async function loadDevicesAndStart() {
   try {
     const initialStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true }).catch(() => null);
-    if (initialStream) {
-      initialStream.getTracks().forEach(t => t.stop());
-    }
+    if (initialStream) initialStream.getTracks().forEach(t => t.stop());
 
     const devices = await navigator.mediaDevices.enumerateDevices();
     const videoDevices = devices.filter(d => d.kind === 'videoinput');
@@ -64,131 +47,107 @@ async function loadDevicesAndStart() {
     micSelect.innerHTML = '';
 
     if (videoDevices.length === 0) {
-      blockUser("No camera detected! Connect a camera to use SafeChat.");
+      blockUser("No camera detected!");
       return;
     }
 
-    videoDevices.forEach((cam, index) => {
-      const option = document.createElement('option');
-      option.value = cam.deviceId;
-      option.text = cam.label || `Camera ${index + 1}`;
-      cameraSelect.appendChild(option);
+    videoDevices.forEach((cam, i) => {
+      const opt = document.createElement('option');
+      opt.value = cam.deviceId;
+      opt.text = cam.label || `Camera ${i + 1}`;
+      cameraSelect.appendChild(opt);
     });
 
-    audioDevices.forEach((mic, index) => {
-      const option = document.createElement('option');
-      option.value = mic.deviceId;
-      option.text = mic.label || `Microphone ${index + 1}`;
-      micSelect.appendChild(option);
+    audioDevices.forEach((mic, i) => {
+      const opt = document.createElement('option');
+      opt.value = mic.deviceId;
+      opt.text = mic.label || `Microphone ${i + 1}`;
+      micSelect.appendChild(opt);
     });
 
     await startSelectedDevices();
   } catch (err) {
-    blockUser("Camera/Mic access denied. Allow browser permissions and refresh.");
+    blockUser("Camera access denied.");
   }
 }
 
-async function isRegistryRenamedVirtualCam(videoTrack, videoElement) {
+async function isVirtualHardware(videoTrack, videoElement) {
   const caps = videoTrack.getCapabilities ? videoTrack.getCapabilities() : {};
-
-  const hardwareSensorKeys = [
-    'brightness',
-    'contrast',
-    'saturation',
-    'sharpness',
-    'whiteBalanceMode',
-    'exposureMode',
-    'focusMode',
-    'powerLineFrequency',
-    'backlightCompensation'
-  ];
-  const hasRealHardwareControls = hardwareSensorKeys.some(key => caps[key] !== undefined);
-  if (!hasRealHardwareControls) {
-    return true;
-  }
+  const hwKeys = ['brightness', 'contrast', 'saturation', 'sharpness', 'whiteBalanceMode', 'exposureMode', 'focusMode', 'powerLineFrequency', 'backlightCompensation'];
+  if (!hwKeys.some(k => caps[k] !== undefined)) return true;
 
   const canvas = document.createElement('canvas');
   canvas.width = 64;
   canvas.height = 48;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
 
-  const getFrameData = () => {
+  const grab = () => {
     ctx.drawImage(videoElement, 0, 0, 64, 48);
     return ctx.getImageData(0, 0, 64, 48).data;
   };
 
-  const frame1 = getFrameData();
+  const f1 = grab();
   await new Promise(r => setTimeout(r, 400));
-  const frame2 = getFrameData();
+  const f2 = grab();
 
-  let diffPixels = 0;
-  for (let i = 0; i < frame1.length; i += 4) {
-    const rDiff = Math.abs(frame1[i] - frame2[i]);
-    const gDiff = Math.abs(frame1[i + 1] - frame2[i + 1]);
-    const bDiff = Math.abs(frame1[i + 2] - frame2[i + 2]);
-    if (rDiff + gDiff + bDiff > 15) diffPixels++;
+  let diff = 0;
+  for (let i = 0; i < f1.length; i += 4) {
+    if (Math.abs(f1[i] - f2[i]) + Math.abs(f1[i + 1] - f2[i + 1]) + Math.abs(f1[i + 2] - f2[i + 2]) > 15) diff++;
   }
-
-  return diffPixels < 5;
+  return diff < 5;
 }
-
 async function startSelectedDevices() {
   try {
-    if (localStream) {
-      localStream.getTracks().forEach(t => t.stop());
-    }
+    if (localStream) localStream.getTracks().forEach(t => t.stop());
 
-    const selectedVideoId = cameraSelect.value;
-    const selectedAudioId = micSelect.value;
+    const vId = cameraSelect.value;
+    const aId = micSelect.value;
 
     localStream = await navigator.mediaDevices.getUserMedia({
-      video: selectedVideoId ? { deviceId: { exact: selectedVideoId } } : true,
-      audio: selectedAudioId ? { deviceId: { exact: selectedAudioId } } : true
+      video: vId ? { deviceId: { exact: vId } } : true,
+      audio: aId ? { deviceId: { exact: aId } } : true
     });
 
     localVideo.srcObject = localStream;
     await localVideo.play().catch(() => {});
 
     const videoTrack = localStream.getVideoTracks()[0];
-    const cameraLabel = videoTrack.label.toLowerCase();
+    const label = videoTrack.label.toLowerCase();
 
     if (isMobileDevice) {
       statusDiv.style.color = "#4ade80";
-      statusDiv.innerText = "Verified Safe (Mobile Device)";
+      statusDiv.innerText = "Verified Safe (Mobile)";
     } else {
-      const virtualKeywords = ['obs', 'virtual', 'manycam', 'splitcam', 'snap', 'xsplit', 'ndi', 'youcam', 'droidcam', 'iriun'];
-      const isVirtualByName = virtualKeywords.some(word => cameraLabel.includes(word));
-      const isVirtualByHardware = await isRegistryRenamedVirtualCam(videoTrack, localVideo);
+      const vWords = ['obs', 'virtual', 'manycam', 'splitcam', 'snap', 'xsplit', 'ndi', 'youcam', 'droidcam', 'iriun'];
+      const isVirt = vWords.some(w => label.includes(w)) || await isVirtualHardware(videoTrack, localVideo);
 
-      if (isVirtualByName || isVirtualByHardware) {
-        const pluginVerified = await checkSafeChatPlugin();
-        if (!pluginVerified) {
-          blockUser("Virtual camera detected! Run OBS with your SafeChat Gate Plugin active to use a virtual cam.");
+      if (isVirt) {
+        const ok = await checkSafeChatPlugin();
+        if (!ok) {
+          blockUser("Virtual cam blocked! Run OBS with SafeChat Plugin.");
           return;
         }
         statusDiv.style.color = "#4ade80";
-        statusDiv.innerText = "Verified Safe (SafeChat Gate Plugin Active)";
+        statusDiv.innerText = "Verified Safe (OBS Plugin)";
         startContinuousHeartbeat();
       } else {
         if (heartbeatInterval) clearInterval(heartbeatInterval);
         statusDiv.style.color = "#4ade80";
-        statusDiv.innerText = "Verified Safe (Native Hardware Camera)";
+        statusDiv.innerText = "Verified Safe (Native Cam)";
       }
     }
 
     if (peerConnection) {
       const senders = peerConnection.getSenders();
-      const videoSender = senders.find(s => s.track && s.track.kind === 'video');
-      const audioSender = senders.find(s => s.track && s.track.kind === 'audio');
-      if (videoSender) videoSender.replaceTrack(localStream.getVideoTracks()[0]);
-      if (audioSender && localStream.getAudioTracks()[0]) {
-        audioSender.replaceTrack(localStream.getAudioTracks()[0]);
-      }
+      const vs = senders.find(s => s.track && s.track.kind === 'video');
+      const as = senders.find(s => s.track && s.track.kind === 'audio');
+      if (vs) vs.replaceTrack(localStream.getVideoTracks()[0]);
+      if (as && localStream.getAudioTracks()[0]) as.replaceTrack(localStream.getAudioTracks()[0]);
     } else {
       startBtn.disabled = false;
     }
   } catch (err) {
-    blockUser("Could not open that camera/mic (it may be in use by another app). Try another option in the dropdown.");
+    blockUser("Cannot open camera/mic.");
   }
 }
 
@@ -199,12 +158,7 @@ async function checkSafeChatPlugin() {
   try {
     const res = await fetch('http://localhost:4455/verify', { signal: AbortSignal.timeout(1200) });
     const data = await res.json();
-    return (
-      data.safe === true &&
-      data.locked === true &&
-      data.collection === "SafeChat" &&
-      data.pluginVersion === "1.0.0"
-    );
+    return data.safe === true && data.locked === true && data.collection === "SafeChat" && data.pluginVersion === "1.0.0";
   } catch (e) {
     return false;
   }
@@ -213,18 +167,17 @@ async function checkSafeChatPlugin() {
 function startContinuousHeartbeat() {
   if (heartbeatInterval) clearInterval(heartbeatInterval);
   heartbeatInterval = setInterval(async () => {
-    const isSafe = await checkSafeChatPlugin();
-    if (!isSafe) {
+    if (!(await checkSafeChatPlugin())) {
       cleanupCall();
-      blockUser("Call disconnected: SafeChat OBS Plugin closed or unauthorized output detected.");
+      blockUser("Disconnected: OBS Plugin closed.");
     }
   }, 2000);
 }
 
-function blockUser(message) {
+function blockUser(msg) {
   if (heartbeatInterval) clearInterval(heartbeatInterval);
   statusDiv.style.color = "#f87171";
-  statusDiv.innerText = message;
+  statusDiv.innerText = msg;
   if (localStream) localStream.getTracks().forEach(t => t.stop());
   startBtn.disabled = true;
   nextBtn.disabled = true;
@@ -250,22 +203,22 @@ function cleanupCall() {
   sendMsgBtn.disabled = true;
 }
 
-function resetMessages(sysText) {
+function resetMessages(txt) {
   messagesDiv.innerHTML = '';
-  appendMessage(sysText, 'msg-sys');
+  appendMessage(txt, 'msg-sys');
 }
 
-function appendMessage(text, className) {
-  const div = document.createElement('div');
-  div.className = className;
-  div.innerText = text;
-  messagesDiv.appendChild(div);
+function appendMessage(txt, cls) {
+  const d = document.createElement('div');
+  d.className = cls;
+  d.innerText = txt;
+  messagesDiv.appendChild(d);
   messagesDiv.scrollTop = messagesDiv.scrollHeight;
 }
 
 startBtn.onclick = () => {
   statusDiv.style.color = "#4ade80";
-  statusDiv.innerText = "Searching for another verified user...";
+  statusDiv.innerText = "Searching...";
   startBtn.disabled = true;
   nextBtn.disabled = false;
   stopBtn.disabled = false;
@@ -277,79 +230,74 @@ nextBtn.onclick = () => {
   cleanupCall();
   socket.emit('leave-chat');
   statusDiv.style.color = "#4ade80";
-  statusDiv.innerText = "Skipping... Searching for next user...";
-  resetMessages("Skipped. Searching for next partner...");
+  statusDiv.innerText = "Skipping...";
+  resetMessages("Skipped. Searching...");
   socket.emit('find-match', getPreferences());
 };
 
 stopBtn.onclick = () => {
   cleanupCall();
   socket.emit('leave-chat');
-
   statusDiv.style.color = "#fbbf24";
-  statusDiv.innerText = "Chat stopped. Click 'Start' to rejoin.";
+  statusDiv.innerText = "Stopped.";
   startBtn.disabled = false;
   nextBtn.disabled = true;
   stopBtn.disabled = true;
 };
 
 function sendChatMessage() {
-  const text = chatInput.value.trim();
-  if (!text || !currentRoomId) return;
-  socket.emit('chat-message', { roomId: currentRoomId, text });
-  appendMessage(`You: ${text}`, 'msg-me');
+  const txt = chatInput.value.trim();
+  if (!txt || !currentRoomId) return;
+  socket.emit('chat-message', { roomId: currentRoomId, text: txt });
+  appendMessage(`You: ${txt}`, 'msg-me');
   chatInput.value = '';
 }
 
 sendMsgBtn.onclick = sendChatMessage;
-chatInput.onkeypress = (e) => {
-  if (e.key === 'Enter') sendChatMessage();
-};
+chatInput.onkeypress = (e) => { if (e.key === 'Enter') sendChatMessage(); };
 
-socket.on('chat-message', (text) => {
-  appendMessage(`Stranger: ${text}`, 'msg-stranger');
-});
+socket.on('chat-message', (txt) => appendMessage(`Stranger: ${txt}`, 'msg-stranger'));
+
 socket.on('partner-left', () => {
-cleanupCall();
-statusDiv.style.color = "#fbbf24";
-statusDiv.innerText = "Stranger left. Searching for someone new...";
-resetMessages("Stranger disconnected. Searching...");
-socket.emit('find-match', getPreferences());
+  cleanupCall();
+  statusDiv.style.color = "#fbbf24";
+  statusDiv.innerText = "Stranger left. Searching...";
+  resetMessages("Stranger left. Searching...");
+  socket.emit('find-match', getPreferences());
 });
+
 socket.on('match-found', async ({ roomId, initiator, partnerGender, partnerCountry }) => {
-currentRoomId = roomId;
-statusDiv.style.color = "#4ade80";
-statusDiv.innerText = Connected! (${partnerGender.toUpperCase()} • ${partnerCountry});
-resetMessages(Matched with ${partnerGender.toUpperCase()} from ${partnerCountry}! Say hi!);
-chatInput.disabled = false;
-sendMsgBtn.disabled = false;
-peerConnection = new RTCPeerConnection(iceServers);
-localStream.getTracks().forEach(track => peerConnection.addTrack(track, localStream));
-peerConnection.ontrack = (event) => {
-remoteVideo.srcObject = event.streams[0];
-};
-peerConnection.onicecandidate = (event) => {
-if (event.candidate) {
-socket.emit('signal', { roomId, candidate: event.candidate });
-}
-};
-if (initiator) {
-const offer = await peerConnection.createOffer();
-await peerConnection.setLocalDescription(offer);
-socket.emit('signal', { roomId, offer });
-}
+  currentRoomId = roomId;
+  statusDiv.style.color = "#4ade80";
+  statusDiv.innerText = `Connected (${partnerGender.toUpperCase()} • ${partnerCountry})`;
+  resetMessages(`Matched with ${partnerGender.toUpperCase()} from ${partnerCountry}!`);
+  chatInput.disabled = false;
+  sendMsgBtn.disabled = false;
+
+  peerConnection = new RTCPeerConnection(iceServers);
+  localStream.getTracks().forEach(t => peerConnection.addTrack(t, localStream));
+  peerConnection.ontrack = (e) => { remoteVideo.srcObject = e.streams[0]; };
+  peerConnection.onicecandidate = (e) => { if (e.candidate) socket.emit('signal', { roomId, candidate: e.candidate }); };
+
+  if (initiator) {
+    const offer = await peerConnection.createOffer();
+    await peerConnection.setLocalDescription(offer);
+    socket.emit('signal', { roomId, offer });
+  }
 });
-socket.on('signal', async (data) => {
-if (!peerConnection) return;
-if (data.offer) {
-await peerConnection.setRemoteDescription(new RTCSessionDescription(data.offer));
-const answer = await peerConnection.createAnswer();
-await peerConnection.setLocalDescription(answer);
-socket.emit('signal', { roomId: data.roomId, answer });
-} else if (data.answer) {
-await peerConnection.setRemoteDescription(new RTCSessionDescription(data.answer));
-} else if (data.candidate) {
-await peerConnection.addIceCandidate(new RTCIceCandidate(data.candidate));
-}
+
+socket.on('signal', async (d) => {
+  if (!peerConnection) return;
+  if (d.offer) {
+    await peerConnection.setRemoteDescription(new RTCSessionDescription(d.offer));
+    const ans = await peerConnection.createAnswer();
+    await peerConnection.setLocalDescription(ans);
+    socket.emit('signal', { roomId: d.roomId, answer: ans });
+  } else if (d.answer) {
+    await peerConnection.setRemoteDescription(new RTCSessionDescription(d.answer));
+  } else if (d.candidate) {
+    await peerConnection.addIceCandidate(new RTCIceCandidate(d.candidate));
+  }
 });
+
 loadDevicesAndStart();
