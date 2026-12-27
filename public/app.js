@@ -45,6 +45,44 @@ async function fetchTurnCredentials() {
 }
 fetchTurnCredentials();
 
+function pauseForBackground() {
+  searching = false;
+  wasSearchingBeforeDisconnect = false;
+  if (heartbeatInterval) { clearInterval(heartbeatInterval); heartbeatInterval = null; }
+  socket.emit('leave-chat');
+  cleanupCall();
+  if (localStream) {
+    localStream.getTracks().forEach(t => t.stop());
+    localStream = null;
+  }
+  localVideo.srcObject = null;
+  startBtn.disabled = true;
+  nextBtn.disabled = true;
+  stopBtn.disabled = true;
+  statusDiv.style.color = "#fbbf24";
+  statusDiv.innerText = "Paused — reopen to resume";
+  statusDiv.style.cursor = "pointer";
+  statusDiv.onclick = () => {
+    statusDiv.onclick = null;
+    statusDiv.style.cursor = "default";
+    loadDevicesAndStart();
+  };
+}
+
+function resumeFromBackground() {
+  statusDiv.onclick = null;
+  statusDiv.style.cursor = "default";
+  loadDevicesAndStart();
+}
+
+if (isMobileDevice) {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') pauseForBackground();
+    else if (document.visibilityState === 'visible') resumeFromBackground();
+  });
+  window.addEventListener('pagehide', pauseForBackground);
+}
+
 socket.on('online-count', (count) => {
   if (onlineCountSpan) onlineCountSpan.innerText = count;
 });
