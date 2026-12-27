@@ -8,14 +8,15 @@ const io = new Server(server);
 
 app.use(express.static('public'));
 
-// Securely fetch temporary TURN credentials from Render's Environment Variables
+const FALLBACK_STUN = [{ urls: 'stun:' + 'https://google.com' }];
+
 app.get('/api/turn-credentials', async (req, res) => {
   try {
     const domain = process.env.METERED_DOMAIN;
     const secretKey = process.env.METERED_SECRET_KEY;
 
     if (!domain || !secretKey) {
-      return res.json([{ urls: 'stun:https://google.com' }]);
+      return res.json(FALLBACK_STUN);
     }
 
     const response = await fetch(
@@ -25,7 +26,7 @@ app.get('/api/turn-credentials', async (req, res) => {
     res.json(iceServers);
   } catch (err) {
     console.error('Failed to fetch TURN credentials:', err);
-    res.json([{ urls: 'stun:https://google.com' }]);
+    res.json(FALLBACK_STUN);
   }
 });
 
