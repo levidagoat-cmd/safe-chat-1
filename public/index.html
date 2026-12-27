@@ -5,157 +5,168 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>SafeChat</title>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    body { background: #0f1115; color: #f3f4f6; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+    :root {
+      --bg-dark: #090b10;
+      --panel-bg: #12151e;
+      --card-bg: #1a1f2c;
+      --border: #262d3d;
+      --accent-green: #10b981;
+      --accent-blue: #3b82f6;
+      --accent-red: #ef4444;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: var(--bg-dark); color: var(--text-main); height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
 
     /* Top Minimal Navbar */
-    .navbar { height: 48px; background: #161920; border-bottom: 1px solid #262a34; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; flex-shrink: 0; }
-    .brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 18px; letter-spacing: -0.5px; color: #fff; }
-    .brand span { background: #10b981; color: #052e16; font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 4px; text-transform: uppercase; }
-    .status-pill { font-size: 12px; font-weight: 600; color: #4ade80; background: rgba(74, 222, 128, 0.1); padding: 4px 10px; border-radius: 99px; border: 1px solid rgba(74, 222, 128, 0.25); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45vw; }
-    .online-pill { font-size: 12px; font-weight: 700; color: #e5e7eb; display: flex; align-items: center; gap: 6px; }
-    .dot { width: 8px; height: 8px; background: #22c55e; border-radius: 50%; box-shadow: 0 0 8px #22c55e; }
+    .navbar { height: 46px; background: var(--panel-bg); border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; padding: 0 14px; flex-shrink: 0; }
+    .brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 17px; letter-spacing: -0.5px; }
+    .shield-badge { background: rgba(16, 185, 129, 0.15); color: var(--accent-green); border: 1px solid rgba(16, 185, 129, 0.35); font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 5px; text-transform: uppercase; }
+    
+    .nav-right { display: flex; align-items: center; gap: 8px; }
+    .status-pill { font-size: 11.5px; font-weight: 600; color: var(--accent-green); background: rgba(16, 185, 129, 0.1); padding: 4px 10px; border-radius: 99px; border: 1px solid rgba(16, 185, 129, 0.25); max-width: 48vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .online-pill { background: var(--card-bg); border: 1px solid var(--border); padding: 4px 9px; border-radius: 99px; font-size: 11.5px; font-weight: 700; display: flex; align-items: center; gap: 5px; }
+    .pulse-dot { width: 7px; height: 7px; background: var(--accent-green); border-radius: 50%; box-shadow: 0 0 8px var(--accent-green); }
 
-    /* Main OmeTV Split Stage */
-    .workspace { flex: 1; display: flex; overflow: hidden; }
-
-    /* Left Column: Stacked Videos */
-    .video-column { flex: 1.15; display: flex; flex-direction: column; background: #090a0d; border-right: 1px solid #262a34; padding: 10px; gap: 10px; }
-    .video-card { flex: 1; position: relative; background: #14171f; border-radius: 12px; overflow: hidden; border: 1px solid #262a34; display: flex; align-items: center; justify-content: center; }
+    /* Desktop Main Stage: 2 Big Boxes Left & Right */
+    .video-grid { flex: 1; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr; gap: 12px; padding: 12px; min-height: 0; }
+    .video-box { position: relative; background: #050608; border-radius: 14px; border: 1px solid var(--border); overflow: hidden; display: flex; align-items: center; justify-content: center; box-shadow: 0 8px 24px rgba(0,0,0,0.4); min-height: 0; }
     video { width: 100%; height: 100%; object-fit: cover; }
-    .cam-tag { position: absolute; bottom: 10px; left: 10px; background: rgba(0, 0, 0, 0.65); backdrop-filter: blur(4px); color: #e5e7eb; font-size: 11px; font-weight: 600; padding: 4px 8px; border-radius: 6px; pointer-events: none; }
+    #localVideo { transform: scaleX(-1); }
+    .cam-tag { position: absolute; bottom: 10px; left: 10px; background: rgba(9, 11, 16, 0.72); backdrop-filter: blur(6px); padding: 3px 9px; border-radius: 6px; font-size: 10.5px; font-weight: 700; color: var(--text-main); border: 1px solid rgba(255,255,255,0.1); letter-spacing: 0.4px; }
 
-    /* Right Column: Streamlined Settings + Chat + Big Action Buttons */
-    .side-column { flex: 1; display: flex; flex-direction: column; background: #13161c; min-width: 320px; max-width: 520px; }
+    /* Bottom Dock */
+    .bottom-dock { background: var(--panel-bg); border-top: 1px solid var(--border); padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; flex-shrink: 0; position: relative; }
 
-    /* Compact Streamlined Selector Strip */
-    .setup-strip { background: #181c24; border-bottom: 1px solid #262a34; padding: 10px 12px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; flex-shrink: 0; }
-    .field { display: flex; flex-direction: column; gap: 3px; }
-    .field.full { grid-column: span 2; }
-    .field-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; grid-column: span 2; }
-    .field label { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: #9ca3af; }
-    select { width: 100%; background: #222733; color: #f9fafb; border: 1px solid #323949; border-radius: 7px; padding: 7px 8px; font-size: 12px; outline: none; cursor: pointer; }
-    select:focus { border-color: #3b82f6; }
+    /* Pure CSS Tucked-Away Settings Tab */
+    #settingsToggle { display: none; }
+    .settings-drawer { display: none; background: var(--card-bg); border: 1px solid var(--border); border-radius: 10px; padding: 10px; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+    #settingsToggle:checked ~ .settings-drawer { display: grid; }
+    
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field label { font-size: 10px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; }
+    select { width: 100%; background: var(--panel-bg); color: var(--text-main); border: 1px solid var(--border); border-radius: 7px; padding: 6px 8px; font-size: 12px; outline: none; cursor: pointer; }
 
-    /* Big OmeTV Action Buttons */
-    .action-dock { display: grid; grid-template-columns: 1.4fr 1fr 0.8fr; gap: 8px; padding: 10px 12px; background: #161920; border-bottom: 1px solid #262a34; flex-shrink: 0; }
-    button { border: none; border-radius: 8px; padding: 12px 10px; font-size: 14px; font-weight: 800; cursor: pointer; transition: transform 0.08s, opacity 0.15s; text-transform: uppercase; letter-spacing: 0.4px; }
-    button:active { transform: scale(0.97); }
-    button:disabled { background: #262a34 !important; color: #6b7280 !important; cursor: not-allowed; }
-    #startBtn { background: #10b981; color: #042f2e; }
-    #nextBtn { background: #3b82f6; color: #ffffff; }
-    #stopBtn { background: #ef4444; color: #ffffff; }
+    /* Bottom Row: Action Buttons + Settings Tab + Live Chat */
+    .dock-main { display: flex; gap: 12px; align-items: stretch; height: 118px; }
+    
+    .controls-stack { display: flex; flex-direction: column; justify-content: space-between; gap: 6px; width: 220px; flex-shrink: 0; }
+    .btn-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; flex: 1; }
+    .btn { border: none; border-radius: 9px; font-size: 12px; font-weight: 800; text-transform: uppercase; cursor: pointer; transition: transform 0.1s; }
+    .btn:active { transform: scale(0.96); }
+    .btn:disabled { background: var(--card-bg) !important; color: #475569 !important; cursor: not-allowed; }
+    #startBtn { background: var(--accent-green); color: #022c22; }
+    #nextBtn { background: var(--accent-blue); color: #ffffff; }
+    #stopBtn { background: var(--accent-red); color: #ffffff; }
 
-    /* Live Chat Area */
-    .chat-area { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
-    #messages { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
-    .msg-me { color: #60a5fa; background: rgba(59, 130, 246, 0.1); align-self: flex-end; padding: 7px 11px; border-radius: 10px 10px 2px 10px; max-width: 85%; word-break: break-word; }
-    .msg-stranger { color: #f3f4f6; background: #222733; align-self: flex-start; padding: 7px 11px; border-radius: 10px 10px 10px 2px; max-width: 85%; word-break: break-word; }
-    .msg-sys { color: #9ca3af; font-size: 12px; text-align: center; padding: 4px 0; }
+    .settings-tab-btn { display: flex; align-items: center; justify-content: center; gap: 6px; background: var(--card-bg); color: var(--text-muted); border: 1px solid var(--border); border-radius: 8px; padding: 8px; font-size: 11px; font-weight: 700; text-transform: uppercase; cursor: pointer; user-select: none; }
+    .settings-tab-btn:hover { color: var(--text-main); background: #22293a; }
+    #settingsToggle:checked ~ .dock-main .settings-tab-btn { border-color: var(--accent-blue); color: var(--text-main); background: rgba(59, 130, 246, 0.15); }
 
-    .chat-bar { display: flex; gap: 8px; padding: 10px 12px; background: #161920; border-top: 1px solid #262a34; flex-shrink: 0; }
-    .chat-bar input { flex: 1; background: #222733; border: 1px solid #323949; border-radius: 8px; padding: 10px 12px; color: white; font-size: 14px; outline: none; }
-    .chat-bar input:focus { border-color: #3b82f6; }
-    .chat-bar button { background: #3b82f6; color: white; padding: 0 16px; border-radius: 8px; font-size: 13px; }
+    /* Compact Live Chat Box */
+    .chat-box { flex: 1; background: var(--card-bg); border: 1px solid var(--border); border-radius: 10px; display: flex; flex-direction: column; overflow: hidden; }
+    #messages { flex: 1; overflow-y: auto; padding: 8px 12px; display: flex; flex-direction: column; gap: 5px; font-size: 13px; }
+    .msg-me { align-self: flex-end; background: var(--accent-blue); color: #fff; padding: 5px 10px; border-radius: 10px 10px 2px 10px; max-width: 82%; word-break: break-word; }
+    .msg-stranger { align-self: flex-start; background: var(--panel-bg); color: var(--text-main); border: 1px solid var(--border); padding: 5px 10px; border-radius: 10px 10px 10px 2px; max-width: 82%; word-break: break-word; }
+    .msg-sys { align-self: center; color: var(--text-muted); font-size: 11px; }
 
-    /* Mobile Responsive Layout */
+    .chat-input-row { display: flex; border-top: 1px solid var(--border); background: var(--panel-bg); padding: 5px; gap: 6px; }
+    .chat-input-row input { flex: 1; background: transparent; border: none; padding: 5px 8px; color: var(--text-main); font-size: 13px; outline: none; }
+    .chat-input-row button { background: var(--accent-blue); color: white; border: none; border-radius: 6px; padding: 5px 12px; font-weight: 700; font-size: 12px; cursor: pointer; }
+    .chat-input-row button:disabled { background: transparent; color: #475569; cursor: not-allowed; }
+
+    /* Mobile Portrait: 2 Big Boxes Top & Bottom + Tucked Settings Tab */
     @media (max-width: 768px) {
-      .workspace { flex-direction: column; }
-      .video-column { flex: none; height: 46dvh; flex-direction: row; border-right: none; border-bottom: 1px solid #262a34; padding: 6px; gap: 6px; }
-      .video-card { min-width: 0; }
-      .side-column { flex: 1; max-width: 100%; min-width: 0; }
-      .setup-strip { padding: 8px; gap: 6px; }
-      .action-dock { padding: 8px; }
-      button { padding: 10px 8px; font-size: 13px; }
+      .video-grid { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; gap: 8px; padding: 8px; }
+      .video-box { border-radius: 12px; }
+      .bottom-dock { padding: 8px; gap: 8px; }
+      .settings-drawer { grid-template-columns: 1fr 1fr; }
+      .dock-main { flex-direction: column; height: auto; gap: 8px; }
+      .controls-stack { width: 100%; flex-direction: row; height: 40px; }
+      .btn-row { flex: 2.2; }
+      .settings-tab-btn { flex: 1; padding: 0 8px; font-size: 10.5px; }
+      .chat-box { height: 105px; }
     }
   </style>
 </head>
 <body>
 
   <header class="navbar">
-    <div class="brand">SafeChat <span>Anti-Record</span></div>
-    <div id="status" class="status-pill">Checking camera...</div>
-    <div class="online-pill"><span class="dot"></span><span id="onlineCount">1</span></div>
+    <div class="brand">SafeChat <span class="shield-badge">Verified</span></div>
+    <div class="nav-right">
+      <div id="status" class="status-pill">Checking camera...</div>
+      <div class="online-pill"><span class="pulse-dot"></span><span id="onlineCount">1</span></div>
+    </div>
   </header>
 
-  <main class="workspace">
-    <!-- Left: Stacked Stranger & Self Cameras -->
-    <section class="video-column">
-      <div class="video-card">
-        <video id="remoteVideo" autoplay playsinline></video>
-        <div class="cam-tag">Stranger</div>
-      </div>
-      <div class="video-card">
-        <video id="localVideo" autoplay muted playsinline></video>
-        <div class="cam-tag">You</div>
-      </div>
-    </section>
+  <main class="video-grid">
+    <div class="video-box">
+      <video id="remoteVideo" autoplay playsinline></video>
+      <div class="cam-tag">STRANGER</div>
+    </div>
+    <div class="video-box">
+      <video id="localVideo" autoplay muted playsinline></video>
+      <div class="cam-tag">YOU</div>
+    </div>
+  </main>
 
-    <!-- Right: Streamlined Selectors, Start/Next/Stop Controls & Live Chat -->
-    <section class="side-column">
-      <div class="setup-strip">
-        <div class="field">
-          <label>Camera</label>
-          <select id="cameraSelect"></select>
+  <footer class="bottom-dock">
+    <input type="checkbox" id="settingsToggle">
+
+    <div class="settings-drawer">
+      <div class="field">
+        <label>Camera</label>
+        <select id="cameraSelect"></select>
+      </div>
+      <div class="field">
+        <label>Microphone</label>
+        <select id="micSelect"></select>
+      </div>
+      <div class="field">
+        <label>I am</label>
+        <select id="myGender">
+          <option value="male">Male</option>
+          <option value="female">Female</option>
+          <option value="other">Other</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>My Country</label>
+        <select id="myCountry">
+          <option value="ZA">South Africa</option>
+          <option value="US">USA</option>
+          <option value="UK">UK</option>
+          <option value="CA">Canada</option>
+          <option value="AU">Australia</option>
+          <option value="GLOBAL">Other</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Match Region</label>
+        <select id="prefCountry">
+          <option value="ANY">Global</option>
+          <option value="ZA">South Africa</option>
+          <option value="US">USA</option>
+          <option value="UK">UK</option>
+          <option value="CA">Canada</option>
+          <option value="AU">Australia</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="dock-main">
+      <div class="controls-stack">
+        <div class="btn-row">
+          <button id="startBtn" class="btn" disabled>Start</button>
+          <button id="nextBtn" class="btn" disabled>Next</button>
+          <button id="stopBtn" class="btn" disabled>Stop</button>
         </div>
-        <div class="field">
-          <label>Microphone</label>
-          <select id="micSelect"></select>
-        </div>
-
-        <div class="field-row">
-          <div class="field">
-            <label>I am</label>
-            <select id="myGender">
-              <option value="male">Male</option>
-              <option value="female">Female</option>
-              <option value="other">Other</option>
-            </select>
-          </div>
-          <div class="field">
-            <label>My Country</label>
-            <select id="myCountry">
-              <option value="ZA">South Africa</option>
-              <option value="US">USA</option>
-              <option value="UK">UK</option>
-              <option value="CA">Canada</option>
-              <option value="AU">Australia</option>
-              <option value="GLOBAL">Other</option>
-            </select>
-          </div>
-          <div class="field">
-            <label>Match Region</label>
-            <select id="prefCountry">
-              <option value="ANY">Global</option>
-              <option value="ZA">South Africa</option>
-              <option value="US">USA</option>
-              <option value="UK">UK</option>
-              <option value="CA">Canada</option>
-              <option value="AU">Australia</option>
-            </select>
-          </div>
-        </div>
+        <label for="settingsToggle" class="settings-tab-btn">⚙ Settings</label>
       </div>
 
-      <div class="action-dock">
-        <button id="startBtn" disabled>Start</button>
-        <button id="nextBtn" disabled>Next</button>
-        <button id="stopBtn" disabled>Stop</button>
-      </div>
-
-      <div class="chat-area">
+      <div class="chat-box">
         <div id="messages">
           <div class="msg-sys">Press Start to meet someone safely.</div>
         </div>
-        <div class="chat-bar">
-          <input type="text" id="chatInput" placeholder="Send a message..." disabled maxlength="300">
-          <button id="sendMsgBtn" disabled>Send</button>
-        </div>
-      </div>
-    </section>
-  </main>
-
-  <script src="/socket.io/socket.io.js"></script>
-  <script src="app.js"></script>
-</body>
-</html>
