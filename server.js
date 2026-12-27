@@ -87,7 +87,7 @@ io.on('connection', (socket) => {
     socket.to(data.roomId).emit('signal', data);
   });
 
-   socket.on('disconnecting', () => {
+  socket.on('disconnecting', () => {
     waitingQueue = waitingQueue.filter(user => user.id !== socket.id);
     socket.rooms.forEach((room) => {
       if (room !== socket.id) {
@@ -100,11 +100,7 @@ io.on('connection', (socket) => {
     waitingQueue = waitingQueue.filter(user => user.id !== socket.id);
     broadcastOnlineCount();
   });
-
-    broadcastOnlineCount();
-  });
-
 });
 
 const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => console.log(`SafeChat running on http://localhost:${PORT}`));
+server.listen(PORT, () => console.log(`OffCam running on http://localhost:${PORT}`));
