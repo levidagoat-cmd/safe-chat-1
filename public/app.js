@@ -20,36 +20,33 @@ let heartbeatInterval;
 let currentRoomId = null;
 
 const isMobileDevice = /Android|iPhone|iPad|iPod|Opera Mini|IEMobile|WPDesktop/i.test(navigator.userAgent);
-const iceServers = {
-  iceServers: [
-    {
-      urls: "stun:stun.relay.metered.ca:80",
-    },
-    {
-      urls: "turn:global.relay.metered.ca:80",
-      username: "5ffc7c7f20cc1b91faf8227b",
-      credential: "Wp92kTZS36tt7A1Y",
-    },
-    {
-      urls: "turn:global.relay.metered.ca:80?transport=tcp",
-      username: "5ffc7c7f20cc1b91faf8227b",
-      credential: "Wp92kTZS36tt7A1Y",
-    },
-    {
-      urls: "turn:global.relay.metered.ca:443",
-      username: "5ffc7c7f20cc1b91faf8227b",
-      credential: "Wp92kTZS36tt7A1Y",
-    },
-    {
-      urls: "turns:global.relay.metered.ca:443?transport=tcp",
-      username: "5ffc7c7f20cc1b91faf8227b",
-      credential: "Wp92kTZS36tt7A1Y",
-    },
-  ]
-};
-
+const iceServers = [
+  {
+    urls: "stun:stun.relay.metered.ca:80",
+  },
+  {
+    urls: "turn:standard.relay.metered.ca:80",
+    username: "5ffc7c7f20cc1b91faf8227b",
+    credential: "Wp92kTZS36tt7A1Y",
+  },
+  {
+    urls: "turn:standard.relay.metered.ca:80?transport=tcp",
+    username: "5ffc7c7f20cc1b91faf8227b",
+    credential: "Wp92kTZS36tt7A1Y",
+  },
+  {
+    urls: "turn:standard.relay.metered.ca:443",
+    username: "5ffc7c7f20cc1b91faf8227b",
+    credential: "Wp92kTZS36tt7A1Y",
+  },
+  {
+    urls: "turns:standard.relay.metered.ca:443?transport=tcp",
+    username: "5ffc7c7f20cc1b91faf8227b",
+    credential: "Wp92kTZS36tt7A1Y",
+  },
+];
 socket.on('online-count', (count) => {
-  onlineCountSpan.innerText = count;
+  if (onlineCountSpan) onlineCountSpan.innerText = count;
 });
 
 async function loadDevicesAndStart() {
@@ -198,7 +195,6 @@ async function startSelectedDevices() {
 cameraSelect.addEventListener('change', startSelectedDevices);
 micSelect.addEventListener('change', startSelectedDevices);
 
-// Matches your exact C++ plugin on port 4455
 async function checkSafeChatPlugin() {
   try {
     const res = await fetch('http://localhost:4455/verify', { signal: AbortSignal.timeout(1200) });
@@ -291,7 +287,7 @@ stopBtn.onclick = () => {
   socket.emit('leave-chat');
 
   statusDiv.style.color = "#fbbf24";
-  statusDiv.innerText = "Chat stopped. Click 'Start Safe Chat' to rejoin.";
+  statusDiv.innerText = "Chat stopped. Click 'Start' to rejoin.";
   startBtn.disabled = false;
   nextBtn.disabled = true;
   stopBtn.disabled = true;
@@ -311,12 +307,12 @@ chatInput.onkeypress = (e) => {
 };
 
 socket.on('chat-message', (text) => {
-appendMessage(Stranger: ${text}, 'msg-stranger');
+  appendMessage(`Stranger: ${text}`, 'msg-stranger');
 });
 socket.on('partner-left', () => {
 cleanupCall();
 statusDiv.style.color = "#fbbf24";
-statusDiv.innerText = "Stranger left the chat. Searching for someone new...";
+statusDiv.innerText = "Stranger left. Searching for someone new...";
 resetMessages("Stranger disconnected. Searching...");
 socket.emit('find-match', getPreferences());
 });
