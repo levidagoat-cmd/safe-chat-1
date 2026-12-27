@@ -1,312 +1,127 @@
-const socket = io();
-const localVideo = document.getElementById('localVideo');
-const remoteVideo = document.getElementById('remoteVideo');
-const statusDiv = document.getElementById('status');
-const onlineCountSpan = document.getElementById('onlineCount');
+const express = require('express');
+const http = require('http');
+const { Server } = require('socket.io');
 
-const startBtn = document.getElementById('startBtn');
-const nextBtn = document.getElementById('nextBtn');
-const stopBtn = document.getElementById('stopBtn');
-const cameraSelect = document.getElementById('cameraSelect');
-const micSelect = document.getElementById('micSelect');
+const app = express();
+const server = http.createServer(app);
+const io = new Server(server);
 
-const messagesDiv = document.getElementById('messages');
-const chatInput = document.getElementById('chatInput');
-const sendMsgBtn = document.getElementById('sendMsgBtn');
+app.use(express.static('public'));
 
-let localStream;
-let peerConnection;
-let heartbeatInterval;
-let currentRoomId = null;
-let matchTimeout = null;
-
-
-const isMobileDevice = /Android|iPhone|iPad|iPod|Opera Mini|IEMobile|WPDesktop/i.test(navigator.userAgent);
-const iceServers = {
-  iceServers: [
-    { urls: "stun:stun.relay.metered.ca:80" },
-    { urls: "turn:global.relay.metered.ca:80", username: "3ab4e79c6aa4cb10eaa74f35", credential: "Wp92kTZS36tt7A1Y" },
-    { urls: "turn:global.relay.metered.ca:80?transport=tcp", username: "3ab4e79c6aa4cb10eaa74f35", credential: "Wp92kTZS36tt7A1Y" },
-    { urls: "turn:global.relay.metered.ca:443", username: "3ab4e79c6aa4cb10eaa74f35", credential: "PASTE_PASSWORD" },
-    { urls: "turns:global.relay.metered.ca:443?transport=tcp", username: "3ab4e79c6aa4cb10eaa74f35", credential: "Wp92kTZS36tt7A1Y" }
-  ]
-};
-
-socket.on('online-count', (count) => {
-  if (onlineCountSpan) onlineCountSpan.innerText = count;
-});
-
-async function loadDevicesAndStart() {
+// Securely fetch temporary TURN credentials from Render's Environment Variables
+app.get('/api/turn-credentials', async (req, res) => {
   try {
-    const initialStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true }).catch(() => null);
-    if (initialStream) initialStream.getTracks().forEach(t => t.stop());
+    const domain = process.env.METERED_DOMAIN;
+    const secretKey = process.env.METERED_SECRET_KEY;
 
-    const devices = await navigator.mediaDevices.enumerateDevices();
-    const videoDevices = devices.filter(d => d.kind === 'videoinput');
-    const audioDevices = devices.filter(d => d.kind === 'audioinput');
-
-    cameraSelect.innerHTML = '';
-    micSelect.innerHTML = '';
-
-    if (videoDevices.length === 0) {
-      blockUser("No camera detected!");
-      return;
+    if (!domain || !secretKey) {
+      return res.json([{ urls: 'stun:https://google.com' }]);
     }
 
-    videoDevices.forEach((cam, i) => {
-      const opt = document.createElement('option');
-      opt.value = cam.deviceId;
-      opt.text = cam.label || `Camera ${i + 1}`;
-      cameraSelect.appendChild(opt);
-    });
-
-    audioDevices.forEach((mic, i) => {
-      const opt = document.createElement('option');
-      opt.value = mic.deviceId;
-      opt.text = mic.label || `Microphone ${i + 1}`;
-      micSelect.appendChild(opt);
-    });
-
-    await startSelectedDevices();
+    const response = await fetch(
+      `https://${domain}/api/v1/turn/credentials?apiKey=${secretKey}`
+    );
+    const iceServers = await response.json();
+    res.json(iceServers);
   } catch (err) {
-    blockUser("Camera access denied.");
+    console.error('Failed to fetch TURN credentials:', err);
+    res.json([{ urls: 'stun:https://google.com' }]);
   }
+});
+
+let waitingQueue = [];
+
+function broadcastOnlineCount() {
+  io.emit('online-count', io.engine.clientsCount);
 }
 
-async function isVirtualHardware(videoTrack, videoElement) {
-  const caps = videoTrack.getCapabilities ? videoTrack.getCapabilities() : {};
-  const hwKeys = ['brightness', 'contrast', 'saturation', 'sharpness', 'whiteBalanceMode', 'exposureMode', 'focusMode', 'powerLineFrequency', 'backlightCompensation'];
-  if (!hwKeys.some(k => caps[k] !== undefined)) return true;
+io.on('connection', (socket) => {
+  broadcastOnlineCount();
 
-  const canvas = document.createElement('canvas');
-  canvas.width = 64;
-  canvas.height = 48;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  socket.on('find-match', (prefs = {}) => {
+    waitingQueue = waitingQueue.filter(user => user.id !== socket.id);
 
-  const grab = () => {
-    ctx.drawImage(videoElement, 0, 0, 64, 48);
-    return ctx.getImageData(0, 0, 64, 48).data;
-  };
+    const currentUser = {
+      id: socket.id,
+      myGender: prefs.myGender || 'other',
+      myCountry: prefs.myCountry || 'GLOBAL',
+      prefCountry: prefs.prefCountry || 'ANY',
+      joinedAt: Date.now()
+    };
 
-  const f1 = grab();
-  await new Promise(r => setTimeout(r, 400));
-  const f2 = grab();
+    let matchIndex = waitingQueue.findIndex(partner => {
+      const countryMatch =
+        (currentUser.prefCountry === 'ANY' || currentUser.prefCountry === partner.myCountry) &&
+        (partner.prefCountry === 'ANY' || partner.prefCountry === currentUser.myCountry);
 
-  let diff = 0;
-  for (let i = 0; i < f1.length; i += 4) {
-    if (Math.abs(f1[i] - f2[i]) + Math.abs(f1[i + 1] - f2[i + 1]) + Math.abs(f1[i + 2] - f2[i + 2]) > 15) diff++;
-  }
-  return diff < 5;
-}
-async function startSelectedDevices() {
-  try {
-    if (localStream) localStream.getTracks().forEach(t => t.stop());
-
-    const vId = cameraSelect.value;
-    const aId = micSelect.value;
-
-    localStream = await navigator.mediaDevices.getUserMedia({
-      video: vId ? { deviceId: { exact: vId } } : true,
-      audio: aId ? { deviceId: { exact: aId } } : true
+      return countryMatch;
     });
 
-    localVideo.srcObject = localStream;
-    await localVideo.play().catch(() => {});
+    if (matchIndex === -1 && waitingQueue.length > 0 && (Date.now() - waitingQueue[0].joinedAt > 6000)) {
+      matchIndex = 0;
+    }
 
-    const videoTrack = localStream.getVideoTracks()[0];
-    const label = videoTrack.label.toLowerCase();
+    if (matchIndex !== -1) {
+      const partner = waitingQueue.splice(matchIndex, 1)[0];
+      const partnerSocket = io.sockets.sockets.get(partner.id);
 
-    if (isMobileDevice) {
-      statusDiv.style.color = "#4ade80";
-      statusDiv.innerText = "Verified Safe (Mobile)";
-    } else {
-      const vWords = ['obs', 'virtual', 'manycam', 'splitcam', 'snap', 'xsplit', 'ndi', 'youcam', 'droidcam', 'iriun'];
-      const isVirt = vWords.some(w => label.includes(w)) || await isVirtualHardware(videoTrack, localVideo);
+      if (partnerSocket) {
+        const roomId = `${socket.id}#${partner.id}`;
+        socket.join(roomId);
+        partnerSocket.join(roomId);
 
-      if (isVirt) {
-        const ok = await checkSafeChatPlugin();
-        if (!ok) {
-          blockUser("Virtual cam blocked! Run OBS with SafeChat Plugin.");
-          return;
-        }
-        statusDiv.style.color = "#4ade80";
-        statusDiv.innerText = "Verified Safe (OBS Plugin)";
-        startContinuousHeartbeat();
-      } else {
-        if (heartbeatInterval) clearInterval(heartbeatInterval);
-        statusDiv.style.color = "#4ade80";
-        statusDiv.innerText = "Verified Safe (Native Cam)";
+        socket.emit('match-found', {
+          roomId,
+          initiator: true,
+          partnerGender: partner.myGender,
+          partnerCountry: partner.myCountry
+        });
+        partnerSocket.emit('match-found', {
+          roomId,
+          initiator: false,
+          partnerGender: currentUser.myGender,
+          partnerCountry: currentUser.myCountry
+        });
       }
-    }
-
-    if (peerConnection) {
-      const senders = peerConnection.getSenders();
-      const vs = senders.find(s => s.track && s.track.kind === 'video');
-      const as = senders.find(s => s.track && s.track.kind === 'audio');
-      if (vs) vs.replaceTrack(localStream.getVideoTracks()[0]);
-      if (as && localStream.getAudioTracks()[0]) as.replaceTrack(localStream.getAudioTracks()[0]);
     } else {
-      startBtn.disabled = false;
+      waitingQueue.push(currentUser);
     }
-  } catch (err) {
-    blockUser("Cannot open camera/mic.");
-  }
-}
+  });
 
-cameraSelect.addEventListener('change', startSelectedDevices);
-micSelect.addEventListener('change', startSelectedDevices);
-
-async function checkSafeChatPlugin() {
-  try {
-    const res = await fetch('http://localhost:4455/verify', { signal: AbortSignal.timeout(1200) });
-    const data = await res.json();
-    return data.safe === true && data.locked === true && data.collection === "SafeChat" && data.pluginVersion === "1.0.0";
-  } catch (e) {
-    return false;
-  }
-}
-
-function startContinuousHeartbeat() {
-  if (heartbeatInterval) clearInterval(heartbeatInterval);
-  heartbeatInterval = setInterval(async () => {
-    if (!(await checkSafeChatPlugin())) {
-      cleanupCall();
-      blockUser("Disconnected: OBS Plugin closed.");
+  socket.on('chat-message', ({ roomId, text }) => {
+    if (typeof text === 'string' && text.trim().length > 0 && text.length <= 300) {
+      socket.to(roomId).emit('chat-message', text.trim());
     }
-  }, 2000);
-}
+  });
 
-function blockUser(msg) {
-  if (heartbeatInterval) clearInterval(heartbeatInterval);
-  statusDiv.style.color = "#f87171";
-  statusDiv.innerText = msg + " (Tap here to retry)";
-  statusDiv.style.cursor = "pointer";
-  statusDiv.onclick = () => {
-    statusDiv.onclick = null;
-    statusDiv.style.cursor = "default";
-    loadDevicesAndStart();
-  };
-  if (localStream) localStream.getTracks().forEach(t => t.stop());
-  startBtn.disabled = true;
-  nextBtn.disabled = true;
-  stopBtn.disabled = true;
-}
+  socket.on('leave-chat', () => {
+    waitingQueue = waitingQueue.filter(user => user.id !== socket.id);
+    socket.rooms.forEach((room) => {
+      if (room !== socket.id) {
+        socket.to(room).emit('partner-left');
+        socket.leave(room);
+      }
+    });
+  });
 
+  socket.on('signal', (data) => {
+    socket.to(data.roomId).emit('signal', data);
+  });
 
-function getPreferences() {
-  return {
-    myGender: document.getElementById('myGender').value,
-    myCountry: document.getElementById('myCountry').value,
-    prefCountry: document.getElementById('prefCountry').value
-  };
-}
+  socket.on('disconnecting', () => {
+    waitingQueue = waitingQueue.filter(user => user.id !== socket.id);
+    socket.rooms.forEach((room) => {
+      if (room !== socket.id) {
+        socket.to(room).emit('partner-left');
+      }
+    });
+  });
 
-function cleanupCall() {
-  if (peerConnection) {
-    peerConnection.close();
-    peerConnection = null;
-  }
-  remoteVideo.srcObject = null;
-  currentRoomId = null;
-  chatInput.disabled = true;
-  sendMsgBtn.disabled = true;
-}
-
-function resetMessages(txt) {
-  messagesDiv.innerHTML = '';
-  appendMessage(txt, 'msg-sys');
-}
-
-function appendMessage(txt, cls) {
-  const d = document.createElement('div');
-  d.className = cls;
-  d.innerText = txt;
-  messagesDiv.appendChild(d);
-  messagesDiv.scrollTop = messagesDiv.scrollHeight;
-}
-
-startBtn.onclick = () => {
-  statusDiv.style.color = "#4ade80";
-  statusDiv.innerText = "Searching...";
-  startBtn.disabled = true;
-  nextBtn.disabled = false;
-  stopBtn.disabled = false;
-  resetMessages("Searching for partner...");
-  socket.emit('find-match', getPreferences());
-};
-
-nextBtn.onclick = () => {
-  cleanupCall();
-  socket.emit('leave-chat');
-  statusDiv.style.color = "#4ade80";
-  statusDiv.innerText = "Skipping...";
-  resetMessages("Skipped. Searching...");
-  socket.emit('find-match', getPreferences());
-};
-
-stopBtn.onclick = () => {
-  cleanupCall();
-  socket.emit('leave-chat');
-  statusDiv.style.color = "#fbbf24";
-  statusDiv.innerText = "Stopped.";
-  startBtn.disabled = false;
-  nextBtn.disabled = true;
-  stopBtn.disabled = true;
-};
-
-function sendChatMessage() {
-  const txt = chatInput.value.trim();
-  if (!txt || !currentRoomId) return;
-  socket.emit('chat-message', { roomId: currentRoomId, text: txt });
-  appendMessage(`You: ${txt}`, 'msg-me');
-  chatInput.value = '';
-}
-
-sendMsgBtn.onclick = sendChatMessage;
-chatInput.onkeypress = (e) => { if (e.key === 'Enter') sendChatMessage(); };
-
-socket.on('chat-message', (txt) => appendMessage(`Stranger: ${txt}`, 'msg-stranger'));
-
-socket.on('partner-left', () => {
-  cleanupCall();
-  statusDiv.style.color = "#fbbf24";
-  statusDiv.innerText = "Stranger left. Searching...";
-  resetMessages("Stranger left. Searching...");
-  socket.emit('find-match', getPreferences());
+  socket.on('disconnect', () => {
+    waitingQueue = waitingQueue.filter(user => user.id !== socket.id);
+    broadcastOnlineCount();
+  });
 });
 
-socket.on('match-found', async ({ roomId, initiator, partnerGender, partnerCountry }) => {
-  currentRoomId = roomId;
-  statusDiv.style.color = "#4ade80";
-  statusDiv.innerText = `Connected (${partnerGender.toUpperCase()} • ${partnerCountry})`;
-  resetMessages(`Matched with ${partnerGender.toUpperCase()} from ${partnerCountry}!`);
-  chatInput.disabled = false;
-  sendMsgBtn.disabled = false;
-
-  peerConnection = new RTCPeerConnection(iceServers);
-  localStream.getTracks().forEach(t => peerConnection.addTrack(t, localStream));
-  peerConnection.ontrack = (e) => { remoteVideo.srcObject = e.streams[0]; };
-  peerConnection.onicecandidate = (e) => { if (e.candidate) socket.emit('signal', { roomId, candidate: e.candidate }); };
-
-  if (initiator) {
-    const offer = await peerConnection.createOffer();
-    await peerConnection.setLocalDescription(offer);
-    socket.emit('signal', { roomId, offer });
-  }
-});
-
-socket.on('signal', async (d) => {
-  if (!peerConnection) return;
-  if (d.offer) {
-    await peerConnection.setRemoteDescription(new RTCSessionDescription(d.offer));
-    const ans = await peerConnection.createAnswer();
-    await peerConnection.setLocalDescription(ans);
-    socket.emit('signal', { roomId: d.roomId, answer: ans });
-  } else if (d.answer) {
-    await peerConnection.setRemoteDescription(new RTCSessionDescription(d.answer));
-  } else if (d.candidate) {
-    await peerConnection.addIceCandidate(new RTCIceCandidate(d.candidate)); 
-  }
-});
-
-loadDevicesAndStart();
+const PORT = process.env.PORT || 3000;
+server.listen(PORT, () => console.log(`OffCam running on http://localhost:${PORT}`));
