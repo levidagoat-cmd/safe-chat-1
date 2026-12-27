@@ -524,6 +524,7 @@ socket.on('partner-left', () => {
 });
 
 socket.on('match-found', async ({ roomId, initiator, partnerGender, partnerCountry }) => {
+  if (!localStream) return;
   currentRoomId = roomId;
   searching = false;
   afkStillMs = 0;
