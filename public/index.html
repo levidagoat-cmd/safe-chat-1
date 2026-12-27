@@ -78,6 +78,15 @@
     .chat-input-row button { background: var(--accent-blue); color: white; border: none; border-radius: 6px; padding: 5px 12px; font-weight: 700; font-size: 12px; cursor: pointer; }
     .chat-input-row button:disabled { background: transparent; color: #475569; cursor: not-allowed; }
 
+    /* AFK / dark-room check popup */
+    .afk-overlay { position: fixed; inset: 0; background: rgba(5, 6, 8, 0.82); backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; z-index: 100; }
+    .afk-overlay[hidden] { display: none; }
+    .afk-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 16px; padding: 28px 32px; text-align: center; max-width: 320px; box-shadow: 0 16px 48px rgba(0,0,0,0.6); }
+    .afk-title { font-size: 20px; font-weight: 800; margin-bottom: 8px; }
+    .afk-sub { font-size: 13px; color: var(--text-muted); margin-bottom: 20px; }
+    .afk-yes { background: var(--accent-green); color: #022c22; border: none; border-radius: 10px; padding: 12px 28px; font-size: 14px; font-weight: 800; text-transform: uppercase; cursor: pointer; }
+    .afk-yes:active { transform: scale(0.96); }
+
     /* Mobile Portrait: 2 Big Boxes Top & Bottom + Tucked Settings Tab */
     @media (max-width: 768px) {
       .video-grid { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; gap: 8px; padding: 8px; }
@@ -178,6 +187,14 @@
       </div>
     </div>
   </footer>
+
+  <div id="afkOverlay" class="afk-overlay" hidden>
+    <div class="afk-card">
+      <div class="afk-title">Are you still there?</div>
+      <div class="afk-sub">Your camera looks dark or frozen. Confirm you're still in the call.</div>
+      <button id="afkYes" class="afk-yes">Yes, I'm here</button>
+    </div>
+  </div>
 
   <script src="/socket.io/socket.io.js"></script>
   <script src="app.js"></script>
