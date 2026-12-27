@@ -19,8 +19,8 @@ const iceServers = {
     { urls: 'stun:https://google.com' },
     {
       urls: "turn:a.relay.metered.ca:80",
-      username: "PASTE_YOUR_METERED_USERNAME_HERE",
-      credential: "PASTE_YOUR_METERED_PASSWORD_HERE"
+      username: "guapoggE",
+      credential: "levithegoat@911"
     },
     {
       urls: "turn:a.relay.metered.ca:443?transport=tcp",
