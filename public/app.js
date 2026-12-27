@@ -23,6 +23,34 @@ let matchTimeout = null;
 let searching = false;
 let wasSearchingBeforeDisconnect = false;
 
+const REMOTE_VOLUME_BOOST = 1.5;
+let audioCtx = null;
+let remoteGain = null;
+let audioStreamAttached = null;
+
+function setupRemoteAudio(stream) {
+  try {
+    if (audioStreamAttached === stream) return;
+    audioStreamAttached = stream;
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      remoteGain = audioCtx.createGain();
+      remoteGain.gain.value = REMOTE_VOLUME_BOOST;
+      remoteGain.connect(audioCtx.destination);
+    }
+    if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    const source = audioCtx.createMediaStreamSource(stream);
+    source.connect(remoteGain);
+    remoteVideo.muted = true;
+  } catch (e) {}
+}
+
+['pointerdown', 'keydown', 'touchstart'].forEach(ev =>
+  document.addEventListener(ev, () => {
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+  })
+);
+
 const isMobileDevice = /Android|iPhone|iPad|iPod|Opera Mini|IEMobile|WPDesktop/i.test(navigator.userAgent);
 
 const BASE_STUN = { urls: 'stun:stun.l.google.com:19302' };
@@ -320,6 +348,8 @@ function cleanupCall() {
     peerConnection = null;
   }
   remoteVideo.srcObject = null;
+  remoteVideo.muted = false;
+  audioStreamAttached = null;
   currentRoomId = null;
   chatInput.disabled = true;
   sendMsgBtn.disabled = true;
@@ -424,6 +454,7 @@ socket.on('match-found', async ({ roomId, initiator, partnerGender, partnerCount
     statusDiv.style.color = "#4ade80";
     statusDiv.innerText = `Connected (${partnerGender.toUpperCase()} • ${partnerCountry})`;
     remoteVideo.srcObject = e.streams[0];
+    setupRemoteAudio(e.streams[0]);
   };
 
   peerConnection.oniceconnectionstatechange = () => {
