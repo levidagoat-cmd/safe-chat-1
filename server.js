@@ -94,7 +94,8 @@ io.on('connection', (socket) => {
   });
 
   socket.on('chat-message', ({ roomId, text }) => {
-    if (typeof text === 'string' && text.trim().length > 0 && text.length <= 300) {
+    if (typeof roomId === 'string' && socket.rooms.has(roomId) &&
+        typeof text === 'string' && text.trim().length > 0 && text.length <= 300) {
       socket.to(roomId).emit('chat-message', text.trim());
     }
   });
@@ -111,7 +112,9 @@ io.on('connection', (socket) => {
   });
 
   socket.on('signal', (data) => {
-    socket.to(data.roomId).emit('signal', data);
+    if (data && typeof data.roomId === 'string' && socket.rooms.has(data.roomId)) {
+      socket.to(data.roomId).emit('signal', data);
+    }
   });
 
   socket.on('disconnecting', () => {
