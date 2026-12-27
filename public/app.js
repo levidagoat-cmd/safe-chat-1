@@ -12,31 +12,34 @@ let localStream;
 let peerConnection;
 let heartbeatInterval;
 
-const iceServers = [
-  {
-    urls: "stun:stun.relay.metered.ca:80",
-  },
-  {
-    urls: "turn:global.relay.metered.ca:80",
-    username: "3ab4e79c6aa4cb10eaa74f35",
-    credential: "<PASSWORD>",
-  },
-  {
-    urls: "turn:global.relay.metered.ca:80?transport=tcp",
-    username: "3ab4e79c6aa4cb10eaa74f35",
-    credential: "<PASSWORD>",
-  },
-  {
-    urls: "turn:global.relay.metered.ca:443",
-    username: "3ab4e79c6aa4cb10eaa74f35",
-    credential: "<PASSWORD>",
-  },
-  {
-    urls: "turns:global.relay.metered.ca:443?transport=tcp",
-    username: "3ab4e79c6aa4cb10eaa74f35",
-    credential: "<PASSWORD>",
-  },
-];
+const isMobileDevice = /Android|iPhone|iPad|iPod|Opera Mini|IEMobile|WPDesktop/i.test(navigator.userAgent);
+const iceServers = {
+  iceServers: [
+    {
+      urls: "stun:stun.relay.metered.ca:80",
+    },
+    {
+      urls: "turn:global.relay.metered.ca:80",
+      username: "3ab4e79c6aa4cb10eaa74f35",
+      credential: "g8ogoxjoa2RRlMoj",
+    },
+    {
+      urls: "turn:global.relay.metered.ca:80?transport=tcp",
+      username: "3ab4e79c6aa4cb10eaa74f35",
+      credential: "g8ogoxjoa2RRlMoj",
+    },
+    {
+      urls: "turn:global.relay.metered.ca:443",
+      username: "3ab4e79c6aa4cb10eaa74f35",
+      credential: "g8ogoxjoa2RRlMoj",
+    },
+    {
+      urls: "turns:global.relay.metered.ca:443?transport=tcp",
+      username: "3ab4e79c6aa4cb10eaa74f35",
+      credential: "g8ogoxjoa2RRlMoj",
+    },
+  ]
+};
 
 async function loadDevicesAndStart() {
   try {
@@ -142,11 +145,9 @@ async function startSelectedDevices() {
     const cameraLabel = videoTrack.label.toLowerCase();
 
     if (isMobileDevice) {
-      // Mobile browsers bypass desktop OBS/Registry checks
       statusDiv.style.color = "#4ade80";
       statusDiv.innerText = "Verified Safe (Mobile Device)";
     } else {
-      // Desktop browsers enforce full OBS & Registry-spoof checks
       const bannedCams = ['manycam', 'splitcam', 'snap camera', 'xsplit', 'ndi', 'youcam', 'droidcam', 'iriun'];
       if (bannedCams.some(cam => cameraLabel.includes(cam))) {
         blockUser("Virtual camera blocked. Switch to a physical webcam in the dropdown above.");
@@ -302,21 +303,3 @@ socket.on('match-found', async ({ roomId, initiator, partnerGender, partnerCount
   if (initiator) {
     const offer = await peerConnection.createOffer();
     await peerConnection.setLocalDescription(offer);
-    socket.emit('signal', { roomId, offer });
-  }
-});
-
-socket.on('signal', async (data) => {
-  if (!peerConnection) return;
-  if (data.offer) {
-    await peerConnection.setRemoteDescription(new RTCSessionDescription(data.offer));
-    const answer = await peerConnection.createAnswer();
-    await peerConnection.setLocalDescription(answer);
-    socket.emit('signal', { roomId: data.roomId, answer });
-  } else if (data.answer) {
-    await peerConnection.setRemoteDescription(new RTCSessionDescription(data.answer));
-} else if (data.candidate) {
-await peerConnection.addIceCandidate(new RTCIceCandidate(data.candidate));
-}
-});
-loadDevicesAndStart();
