@@ -8,7 +8,10 @@ const io = new Server(server);
 
 app.use(express.static('public'));
 
-const FALLBACK_STUN = [{ urls: 'stun:' + 'https://google.com' }];
+const FALLBACK_STUN = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun1.l.google.com:19302' }
+];
 
 app.get('/api/turn-credentials', async (req, res) => {
   try {
@@ -86,6 +89,7 @@ io.on('connection', (socket) => {
       }
     } else {
       waitingQueue.push(currentUser);
+      socket.emit('queue-status', { ahead: waitingQueue.length - 1 });
     }
   });
 
@@ -97,6 +101,7 @@ io.on('connection', (socket) => {
 
   socket.on('leave-chat', () => {
     waitingQueue = waitingQueue.filter(user => user.id !== socket.id);
+    socket.emit('queue-status', { ahead: 0 });
     socket.rooms.forEach((room) => {
       if (room !== socket.id) {
         socket.to(room).emit('partner-left');
