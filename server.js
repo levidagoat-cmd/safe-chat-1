@@ -8,6 +8,27 @@ const io = new Server(server);
 
 app.use(express.static('public'));
 
+// Securely fetch temporary TURN credentials from Render's Environment Variables
+app.get('/api/turn-credentials', async (req, res) => {
+  try {
+    const domain = process.env.METERED_DOMAIN;
+    const secretKey = process.env.METERED_SECRET_KEY;
+
+    if (!domain || !secretKey) {
+      return res.json([{ urls: 'stun:https://google.com' }]);
+    }
+
+    const response = await fetch(
+      `https://${domain}/api/v1/turn/credentials?apiKey=${secretKey}`
+    );
+    const iceServers = await response.json();
+    res.json(iceServers);
+  } catch (err) {
+    console.error('Failed to fetch TURN credentials:', err);
+    res.json([{ urls: 'stun:https://google.com' }]);
+  }
+});
+
 let waitingQueue = [];
 
 function broadcastOnlineCount() {
