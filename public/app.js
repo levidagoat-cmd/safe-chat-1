@@ -13,7 +13,22 @@ let peerConnection;
 let heartbeatInterval;
 
 const isMobileDevice = /Android|iPhone|iPad|iPod|Opera Mini|IEMobile|WPDesktop/i.test(navigator.userAgent);
-const iceServers = { iceServers: [{ urls: 'stun:https://google.com' }] };
+const iceServers = {
+  iceServers: [
+    { urls: 'stun:https://google.com' },
+    { urls: 'stun:https://google.com' },
+    {
+      urls: "turn:a.relay.metered.ca:80",
+      username: "PASTE_YOUR_METERED_USERNAME_HERE",
+      credential: "PASTE_YOUR_METERED_PASSWORD_HERE"
+    },
+    {
+      urls: "turn:a.relay.metered.ca:443?transport=tcp",
+      username: "PASTE_YOUR_METERED_USERNAME_HERE",
+      credential: "PASTE_YOUR_METERED_PASSWORD_HERE"
+    }
+  ]
+};
 
 async function loadDevicesAndStart() {
   try {
