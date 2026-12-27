@@ -305,7 +305,7 @@ socket.on('signal', async (d) => {
   } else if (d.answer) {
     await peerConnection.setRemoteDescription(new RTCSessionDescription(d.answer));
   } else if (d.candidate) {
-    await peerConnection.addIceCandidate(new RTCIceCandidate(d.candidate));
+    await peerConnection.addIceCandidate(new RTCIceCandidate(d.candidate)); 
   }
 });
 
